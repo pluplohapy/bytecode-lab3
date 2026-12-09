@@ -5,8 +5,11 @@ import org.example.AnalysisReport.ClassMetrics;
 import org.example.AnalysisReport.InterfaceMetrics;
 import org.example.AnalysisReport.ProjectMetrics;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -93,43 +96,13 @@ final class JarAnalyzer {
         if (bytes.length < 10 || ByteBuffer.wrap(bytes).getInt() != 0xCAFEBABE) { // .class = 0xCAFEBABE
             throw new IOException("Invalid class file header");
         }
-        var node = new ClassNode();
+        var visitor = new ClassMetricsVisitor();
         try {
-            new ClassReader(bytes).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            new ClassReader(bytes).accept(visitor, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         } catch (RuntimeException e) {
             throw new IOException("Cannot parse class file: " + e, e);
         }
-
-        var methods = new HashMap<MethodSignature, Integer>();
-        var bridgeTargets = new HashMap<MethodSignature, MethodSignature>();
-        long assignments = 0;
-        long branches = 0;
-        long conditions = 0;
-        for (var method : node.methods) {
-            var signature = new MethodSignature(method.name, method.desc);
-            if (!method.name.startsWith("<")
-                    && (method.access & (ACC_STATIC | ACC_PRIVATE | ACC_SYNTHETIC | ACC_BRIDGE)) == 0) {
-                methods.put(signature, method.access);
-            }
-
-            for (var instruction : method.instructions) { // подсчет ABC
-                switch (instruction.getOpcode()) {
-                    case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE -> assignments++;
-                    case INVOKEVIRTUAL, INVOKESTATIC, INVOKESPECIAL, INVOKEINTERFACE, INVOKEDYNAMIC -> branches++;
-                    case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
-                            IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE,
-                            IF_ACMPEQ, IF_ACMPNE, IFNULL, IFNONNULL, TABLESWITCH, LOOKUPSWITCH -> conditions++;
-                }
-                // При стирании типов или ковариантном возврате javac добавляет bridge-метод, который вызывает исходный метод
-                if ((method.access & ACC_BRIDGE) != 0 && instruction instanceof MethodInsnNode call
-                        && call.owner.equals(node.name) && call.name.equals(method.name)) {
-                    bridgeTargets.put(signature, new MethodSignature(call.name, call.desc));
-                }
-            }
-        }
-
-        return new ClassInfo(node.name, node.superName, node.interfaces, (node.access & ACC_INTERFACE) != 0,
-                node.fields.size(), methods, bridgeTargets, new Abc(assignments, branches, conditions));
+        return visitor.toClassInfo();
     }
 
     private static int inheritanceDepth(ClassInfo type, Map<String, ClassInfo> types) throws IOException {
@@ -192,6 +165,94 @@ final class JarAnalyzer {
 
     private static String packageName(String className) {
         return className.substring(0, className.lastIndexOf('/') + 1);
+    }
+
+    private static final class ClassMetricsVisitor extends ClassVisitor {
+        private final Map<MethodSignature, Integer> methods = new HashMap<>();
+        private final Map<MethodSignature, MethodSignature> bridgeTargets = new HashMap<>();
+        private String className;
+        private String superName;
+        private List<String> interfaces;
+        private boolean isInterface;
+        private int fields;
+        private long assignments;
+        private long branches;
+        private long conditions;
+
+        private ClassMetricsVisitor() {
+            super(ASM9);
+        }
+
+        @Override
+        public void visit(int version, int access, String name, String signature, String superName,
+                          String[] interfaces) {
+            className = name;
+            this.superName = superName;
+            this.interfaces = List.of(interfaces);
+            isInterface = (access & ACC_INTERFACE) != 0;
+        }
+
+        @Override
+        public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
+            fields++;
+            return null;
+        }
+
+        @Override
+        public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                         String[] exceptions) {
+            var methodSignature = new MethodSignature(name, descriptor);
+            if (!name.startsWith("<") && (access & (ACC_STATIC | ACC_PRIVATE | ACC_SYNTHETIC | ACC_BRIDGE)) == 0) {
+                methods.put(methodSignature, access);
+            }
+
+            boolean bridge = (access & ACC_BRIDGE) != 0;
+            return new MethodVisitor(ASM9) {
+                @Override
+                public void visitVarInsn(int opcode, int slot) {
+                    switch (opcode) {
+                        case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE -> assignments++;
+                    }
+                }
+
+                @Override
+                public void visitMethodInsn(int opcode, String owner, String targetName, String targetDescriptor,
+                                            boolean ownerIsInterface) {
+                    branches++;
+                    // При стирании типов или ковариантном возврате javac добавляет bridge-метод, который вызывает исходный метод.
+                    if (bridge && owner.equals(className) && targetName.equals(name)) {
+                        bridgeTargets.put(methodSignature, new MethodSignature(targetName, targetDescriptor));
+                    }
+                }
+
+                @Override
+                public void visitInvokeDynamicInsn(String name, String descriptor, Handle bootstrap, Object... args) {
+                    branches++;
+                }
+
+                @Override
+                public void visitJumpInsn(int opcode, Label target) {
+                    if ((opcode >= IFEQ && opcode <= IF_ACMPNE) || opcode == IFNULL || opcode == IFNONNULL) {
+                        conditions++;
+                    }
+                }
+
+                @Override
+                public void visitTableSwitchInsn(int min, int max, Label defaultLabel, Label... labels) {
+                    conditions++;
+                }
+
+                @Override
+                public void visitLookupSwitchInsn(Label defaultLabel, int[] keys, Label[] labels) {
+                    conditions++;
+                }
+            };
+        }
+
+        private ClassInfo toClassInfo() {
+            return new ClassInfo(className, superName, interfaces, isInterface, fields, methods, bridgeTargets,
+                    new Abc(assignments, branches, conditions));
+        }
     }
 
     private record MethodSignature(String name, String descriptor) {}
