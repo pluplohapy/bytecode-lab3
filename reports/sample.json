@@ -1,0 +1,135 @@
+{
+  "jar": "sample.jar",
+  "project": {
+    "classCount": 8,
+    "interfaceCount": 2,
+    "maxInheritanceDepth": 1,
+    "averageInheritanceDepth": 0.625,
+    "averageOverriddenMethods": 0.75,
+    "averageFields": 0.875,
+    "abc": {
+      "assignments": 6,
+      "branches": 35,
+      "conditions": 7,
+      "value": 36.193922141707716
+    }
+  },
+  "classes": [
+    {
+      "name": "AKt",
+      "inheritanceDepth": 0,
+      "overriddenMethods": 0,
+      "fields": 0,
+      "abc": {
+        "assignments": 6,
+        "branches": 20,
+        "conditions": 7,
+        "value": 22.02271554554524
+      }
+    },
+    {
+      "name": "P1",
+      "inheritanceDepth": 1,
+      "overriddenMethods": 1,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 3,
+        "conditions": 0,
+        "value": 3.0
+      }
+    },
+    {
+      "name": "P2",
+      "inheritanceDepth": 1,
+      "overriddenMethods": 1,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 3,
+        "conditions": 0,
+        "value": 3.0
+      }
+    },
+    {
+      "name": "P3",
+      "inheritanceDepth": 1,
+      "overriddenMethods": 1,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 3,
+        "conditions": 0,
+        "value": 3.0
+      }
+    },
+    {
+      "name": "P4",
+      "inheritanceDepth": 1,
+      "overriddenMethods": 1,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 3,
+        "conditions": 0,
+        "value": 3.0
+      }
+    },
+    {
+      "name": "Point",
+      "inheritanceDepth": 1,
+      "overriddenMethods": 1,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 1,
+        "conditions": 0,
+        "value": 1.0
+      }
+    },
+    {
+      "name": "X",
+      "inheritanceDepth": 0,
+      "overriddenMethods": 0,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 1,
+        "conditions": 0,
+        "value": 1.0
+      }
+    },
+    {
+      "name": "YImpl",
+      "inheritanceDepth": 0,
+      "overriddenMethods": 1,
+      "fields": 1,
+      "abc": {
+        "assignments": 0,
+        "branches": 1,
+        "conditions": 0,
+        "value": 1.0
+      }
+    }
+  ],
+  "interfaces": [
+    {
+      "name": "Abstract",
+      "abc": {
+        "assignments": 0,
+        "branches": 0,
+        "conditions": 0,
+        "value": 0.0
+      }
+    },
+    {
+      "name": "Y",
+      "abc": {
+        "assignments": 0,
+        "branches": 0,
+        "conditions": 0,
+        "value": 0.0
+      }
+    }
+  ]
+}
